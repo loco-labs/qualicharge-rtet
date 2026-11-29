@@ -61,9 +61,7 @@ class NaturePool(StrEnum):
 
 
 def stations_echangeurs(
-    stations: gpd.GeoDataFrame,
-    echangeurs: gpd.GeoDataFrame,
-    rayon_echangeur: float
+    stations: gpd.GeoDataFrame, echangeurs: gpd.GeoDataFrame, rayon_echangeur: float
 ) -> gpd.GeoDataFrame:
     """Return the nearest echangeur for each station within a maximum distance."""
     stations = stations.drop_duplicates(subset=["id_station_itinerance"])
@@ -459,7 +457,7 @@ def to_state_poc(state_poc: pd.DataFrame, samples_per_day: int) -> pd.DataFrame:
 # @task(task_run_name="sampled_grp")
 def to_sampled_state_grp(  # noqa: PLR0913
     state_poc: pd.DataFrame,
-    pdc_group: pd.DataFrame,
+    pdc_group: pd.DataFrame,  # y inclure nb_sessions
     group_name: str,
     saturation_ratio: float,
     overload_ratio: float,
@@ -492,6 +490,7 @@ def to_sampled_state_grp(  # noqa: PLR0913
         "actif",
         "state",
     ]
+    # ajouter nb_sessions
     nb_pdc = (
         pdc_group.groupby([group_name])
         .count()
@@ -499,14 +498,18 @@ def to_sampled_state_grp(  # noqa: PLR0913
     )
     merged = pd.merge(state_poc, pdc_group, how="left", on="id_pdc_itinerance")
     merged["occupe"] = merged["state"] == "occupe"
-    merged["hors_service"] = merged["state"] == "hors_service"
-    merged["libre"] = merged["state"] == "libre"
+    merged["hors_service"] = (
+        merged["state"] == "hors_service"
+    )  # ou merged[nb_sessions] == 0 pour hors_service2
+    merged["libre"] = (
+        merged["state"] == "libre"
+    )  # et merged[nb_sessions] != 0 pour libre2
     # add a 10 min interval for 'pleine utilisation'
     merged["pleine_utilisation"] = full_use_poc(
         merged["id_pdc_itinerance"],
         merged["occupe"] | merged["hors_service"],
         add_latency=add_latency,
-    )
+    )  # ou merged[nb_sessions] == 0 pour pleine utilisation2
     grouped = (
         merged[
             [

@@ -7,7 +7,7 @@ E6: daily states of pools.
 
 import json
 
-#import os
+# import os
 from datetime import date, timedelta
 
 import pandas as pd
@@ -38,7 +38,7 @@ from utils import (
 # )
 
 # HISTORY_STRATEGY_FIELD: str = "mean"
-PERIOD = 'd'
+PERIOD = "d"
 CHUNK_SIZE: int = 200
 SAMPLES: int = 288  # 5 min
 SATURE_H: int = 45  # minimum duration (min) of saturation to have a saturated hour
@@ -66,6 +66,8 @@ def read_s3_data(day: date, environment: str, bucket: str) -> pd.DataFrame:
     )  # type: ignore[call-overload]
     return df
 '''
+
+
 def read_statics(day: date, min_power: float) -> pd.DataFrame:
     """Read static data for pocs and stations."""
     date_statics = f"{day.day:02d}-{day.month:02d}-{day.year}"
@@ -74,10 +76,15 @@ def read_statics(day: date, min_power: float) -> pd.DataFrame:
     statics["unite"] = statics["id_pdc_itinerance"].str[:5]
     return statics[statics["puissance_nominale"] >= min_power]
 
-def read_statics_pools(day:date, min_power: float) -> pd.DataFrame:
+
+def read_statics_pools(day: date, min_power: float) -> pd.DataFrame:
     """Read static data for stations and pools."""
-    e1_statics = pd.read_csv("../source/tests_DMR/aires_pdc_2026-07-25.csv")[[ID_POOL, ID_STATION]].drop_duplicates()
+    # e1_statics = pd.read_csv("../source/tests_DMR/aires_pdc_2026-07-25.csv")[[ID_POOL, ID_STATION]].drop_duplicates()
+    e1_statics = pd.read_csv("../data_DMR_e2_e3/e1_01-08-2026.csv")[
+        [ID_POOL, ID_STATION]
+    ]
     return e1_statics
+
 
 def filter_statuses_sessions(
     sessions: pd.DataFrame, statuses: pd.DataFrame, statics: pd.DataFrame
@@ -176,7 +183,8 @@ def get_state_poc_for_chunk(
     state_poc_chunk = to_state_poc(sampled_state_poc_chunk, samples_per_day)
     return (sampled_state_poc_chunk, state_poc_chunk)
 
-#@task(task_run_name="to_state_chunk-{day:%y-%m-%d}", cache_policy=NONE)
+
+# @task(task_run_name="to_state_chunk-{day:%y-%m-%d}", cache_policy=NONE)
 def to_state(  # noqa: PLR0913
     statics: pd.DataFrame,
     chunk: pd.DataFrame,
@@ -223,6 +231,7 @@ def to_state(  # noqa: PLR0913
     )
     return (state_poc, state_station, state_pool)
 
+
 def to_state_with_details(  # noqa: PLR0913
     statics: pd.DataFrame,
     chunk: pd.DataFrame,
@@ -268,7 +277,13 @@ def to_state_with_details(  # noqa: PLR0913
         if add_pool
         else pd.DataFrame()
     )
-    return (state_poc, state_station, state_pool, sampled_state_poc, sampled_state_station)
+    return (
+        state_poc,
+        state_station,
+        state_pool,
+        sampled_state_poc,
+        sampled_state_station,
+    )
 
 
 # @flow(flow_run_name="meta-e2-d")
@@ -413,16 +428,17 @@ def e6(  # noqa: PLR0913
     # )
     return indicators_e6
 
-#@flow(flow_run_name="meta-e2e3e6-d")
+
+# @flow(flow_run_name="meta-e2e3e6-d")
 def e2_e3_e6(  # noqa: PLR0913
-    #environment: Environment,
+    # environment: Environment,
     min_power: float,
     day: date,
-    #offset: int = -1,
+    # offset: int = -1,
     chunk_size: int = CHUNK_SIZE,
     samples_per_day: int = SAMPLES,
-    #create_artifact: bool = False,
-    #persist: bool = False,
+    # create_artifact: bool = False,
+    # persist: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Run all e2, e3, and e6 subflows."""
     # common to indicators e2 and e3
@@ -433,14 +449,20 @@ def e2_e3_e6(  # noqa: PLR0913
 
     e1_statics = read_statics_pools(day, min_power)
 
-    statuses = pd.read_parquet(data_quali + "qualicharge-" + date_file + "/statuses/production.parquet", engine="pyarrow")
-    sessions_s3 = pd.read_parquet(data_quali + "qualicharge-" + date_file + "/sessions/production.parquet", engine="pyarrow")
+    statuses = pd.read_parquet(
+        data_quali + "qualicharge-" + date_file + "/statuses/production.parquet",
+        engine="pyarrow",
+    )
+    sessions_s3 = pd.read_parquet(
+        data_quali + "qualicharge-" + date_file + "/sessions/production.parquet",
+        engine="pyarrow",
+    )
     sessions = filter_sessions_duration(
         sessions_s3, min_duration=min_duration, max_duration=max_duration
     )
     statics = read_statics(day, min_power)
     statics = statics[statics["puissance_nominale"] >= min_power]
-    pools_statics = read_statics_pools(day, min_power) 
+    pools_statics = read_statics_pools(day, min_power)
     pools_stations = pools_statics[[ID_POOL, ID_STATION]].drop_duplicates()
     pools_stations_pocs = pools_statics.merge(statics, on=ID_STATION, how="left")
 
@@ -452,6 +474,7 @@ def e2_e3_e6(  # noqa: PLR0913
         )
         .reset_index()
     )
+    # statics = pd.merge(statics, sessions_poc, how="left", on="id_pdc_itinerance").fillna(0) !!
     # chunk calculation for pools and stations
     chunks_pools = get_chunks(pools_stations_pocs, ID_POOL, chunk_size)
     futures_pools = [
@@ -478,12 +501,12 @@ def e2_e3_e6(  # noqa: PLR0913
 
     # e2 indicator
     state_poc = pd.concat(
-            [
-                pd.concat([future[0] for future in futures_pools], ignore_index=True),
-                pd.concat([future[0] for future in futures_no_pools], ignore_index=True),
-            ],
-            ignore_index=True,
-        )
+        [
+            pd.concat([future[0] for future in futures_pools], ignore_index=True),
+            pd.concat([future[0] for future in futures_no_pools], ignore_index=True),
+        ],
+        ignore_index=True,
+    )
     indicators_e2 = e2(
         # environment,
         state_poc,
@@ -498,7 +521,7 @@ def e2_e3_e6(  # noqa: PLR0913
             pd.concat([future[1] for future in futures_pools], ignore_index=True),
             pd.concat([future[1] for future in futures_no_pools], ignore_index=True),
         ],
-        ignore_index=True
+        ignore_index=True,
     )
     sessions_stations = pd.merge(
         statics[[ID_POC, ID_STATION]], sessions_poc, on=ID_POC, how="left"
@@ -510,12 +533,12 @@ def e2_e3_e6(  # noqa: PLR0913
         .reset_index()
     )
     indicators_e3 = e3(
-        #environment,
+        # environment,
         state_station,
         info_sessions_stations,
         day,
-        #create_artifact,
-        #persist,
+        # create_artifact,
+        # persist,
     )
     # e6 indicator
     state_pool = pd.concat([future[2] for future in futures_pools], ignore_index=True)
@@ -529,18 +552,19 @@ def e2_e3_e6(  # noqa: PLR0913
         .reset_index()
     )
     indicators_e6 = e6(
-        #environment,
+        # environment,
         state_pool,
         info_sessions_pools,
         day,
-        #create_artifact,
-        #persist,
+        # create_artifact,
+        # persist,
     )
-    #return (indicators_e2, indicators_e3, indicators_e6)
+    # return (indicators_e2, indicators_e3, indicators_e6)
     return (state_poc, state_station, state_pool)
 
+
 def e2_e3_e6_with_details(  # noqa: PLR0913
-    #environment: Environment,
+    # environment: Environment,
     min_power: float,
     day: date,
     chunk_size: int = CHUNK_SIZE,
@@ -554,19 +578,25 @@ def e2_e3_e6_with_details(  # noqa: PLR0913
     min_duration = timedelta(minutes=24 * 60 / samples_per_day)
     max_duration = timedelta(hours=MAX_SESSION_DURATION_HOURS)
 
-    #e1_statics = read_statics_pools(day, min_power)
+    # e1_statics = read_statics_pools(day, min_power)
 
-    statuses = pd.read_parquet(data_quali + "qualicharge-" + date_file + "/statuses/production.parquet", engine="pyarrow")
-    sessions_s3 = pd.read_parquet(data_quali + "qualicharge-" + date_file + "/sessions/production.parquet", engine="pyarrow")
+    statuses = pd.read_parquet(
+        data_quali + "qualicharge-" + date_file + "/statuses/production.parquet",
+        engine="pyarrow",
+    )
+    sessions_s3 = pd.read_parquet(
+        data_quali + "qualicharge-" + date_file + "/sessions/production.parquet",
+        engine="pyarrow",
+    )
     sessions = filter_sessions_duration(
         sessions_s3, min_duration=min_duration, max_duration=max_duration
     )
     statics = read_statics(day, min_power)
     statics = statics[statics["puissance_nominale"] >= min_power]
-    if list_station :
+    if list_station:
         statics = statics[statics[ID_STATION].isin(list_station)]
-    pools_statics = read_statics_pools(day, min_power) 
-    #pools_stations = pools_statics[[ID_POOL, ID_STATION]].drop_duplicates()
+    pools_statics = read_statics_pools(day, min_power)
+    # pools_stations = pools_statics[[ID_POOL, ID_STATION]].drop_duplicates()
     pools_stations_pocs = pools_statics.merge(statics, on=ID_STATION, how="left")
 
     sessions_poc = (
@@ -579,7 +609,7 @@ def e2_e3_e6_with_details(  # noqa: PLR0913
     )
     # chunk calculation for pools and stations
     chunks_pools = get_chunks(pools_stations_pocs, ID_POOL, chunk_size)
-    #print("chunks_pools ", len(chunks_pools))
+    # print("chunks_pools ", len(chunks_pools))
     futures_pools = [
         to_state_with_details(statics, chunk, sessions, statuses, day, samples_per_day)
         for chunk in chunks_pools
@@ -588,7 +618,7 @@ def e2_e3_e6_with_details(  # noqa: PLR0913
 
     statics_no_pools = statics[~statics[ID_POC].isin(pools_stations_pocs[ID_POC])]
     chunks_no_pools = get_chunks(statics_no_pools, ID_STATION, chunk_size)
-    #print("chunks_no_pools ", len(chunks_no_pools))
+    # print("chunks_no_pools ", len(chunks_no_pools))
     futures_no_pools = [
         to_state_with_details(
             statics_no_pools,
@@ -603,16 +633,24 @@ def e2_e3_e6_with_details(  # noqa: PLR0913
     ]
     # wait(futures_no_pools)
     futures = futures_no_pools + futures_pools
-    #print("future0 ", futures[0])
-    #print("future-1 ", futures[-1])
+    # print("future0 ", futures[0])
+    # print("future-1 ", futures[-1])
     # e2 indicator
     state_poc = pd.concat([future[0] for future in futures], ignore_index=True)
     sampled_state_poc = pd.concat([future[3] for future in futures], ignore_index=True)
-    
+
     # e3 indicator
     state_station = pd.concat([future[1] for future in futures], ignore_index=True)
-    sampled_state_station = pd.concat([future[4] for future in futures], ignore_index=True)
+    sampled_state_station = pd.concat(
+        [future[4] for future in futures], ignore_index=True
+    )
 
     # e6 indicator
     state_pool = pd.concat([future[2] for future in futures_pools], ignore_index=True)
-    return (state_poc, state_station, state_pool, sampled_state_poc, sampled_state_station)
+    return (
+        state_poc,
+        state_station,
+        state_pool,
+        sampled_state_poc,
+        sampled_state_station,
+    )

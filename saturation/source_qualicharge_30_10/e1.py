@@ -76,7 +76,7 @@ def get_station_pool_for_day(from_date: date) -> pd.DataFrame:
             echangeurs_with_stations[["id_pool", "id_station_itinerance"]],
         ],
         ignore_index=True,
-    )
+    ).drop_duplicates(subset=["id_station_itinerance"])
 
     return pd.DataFrame(pools_with_stations).dropna().reset_index(drop=True)
 
